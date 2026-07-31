@@ -3094,6 +3094,8 @@ local HUB = {
         DeathFX = {
             Enabled = false, Bound = setmetatable({}, { __mode = "k" }),
             Folder = nil, Active = {}, MaxActive = 6, Generation = 0,
+            Material = "ForceField", Transparency = 0.28, Lifetime = 1.15,
+            Outline = true,
         },
         CustomAmbient = {
             Enabled = false, IndoorColor = Color3.fromRGB(120, 145, 180),
@@ -3170,6 +3172,13 @@ local HUB = {
             Enabled = false, Color = Color3.fromRGB(255, 120, 205),
             Transparency = 0.15, Neon = false, Character = nil,
             Saved = setmetatable({}, { __mode = "k" }),
+        },
+        MaterialClone = {
+            Enabled = false, Color = Color3.fromRGB(128, 82, 255),
+            Transparency = 0.42, Material = "ForceField", Outline = true,
+            SideOffset = 4.5, BackOffset = 1.5,
+            Character = nil, Clone = nil, Highlight = nil, FollowConn = nil,
+            RootOffset = CFrame.new(), RetryAt = 0,
         },
         -- Локальное оформление точных MM2-инструментов Gun и Knife. Исходные
         -- Material/Color сохраняются по каждой детали и возвращаются при off,
@@ -4373,8 +4382,25 @@ UI("Visual.RoleAuraToggle", function()
     return t
 end)
 UI("Visual.DeathFXToggle", function()
-    local t = Tabs.Visual:AddToggle("PlayerDeathFXToggle", { Title = "Player Death Effects", Description = "Short local burst and ring at a player's death position", Default = false })
+    local t = Tabs.Visual:AddToggle("PlayerDeathFXToggle", { Title = "Player Death Effects", Description = "Role-coloured material ghost, burst and ring at a player's death pose", Default = false })
     t:OnChanged(function(v) HUB.Vis.DeathFX.Enabled = v and true or false; if HUB.Fn.DeathFXSync then HUB.Fn.DeathFXSync() end end)
+    return t
+end)
+UI("Visual.DeathFXMaterial", function() return Tabs.Visual:AddDropdown("PlayerDeathFXMaterialDropdown", {
+    Title = "Death Ghost Material", Values = { "ForceField", "Neon", "Glass" }, Default = "ForceField",
+    Callback = function(v) HUB.Vis.DeathFX.Material = tostring(v or "ForceField") end,
+}) end)
+UI("Visual.DeathFXTransparency", function() return Tabs.Visual:AddSlider("PlayerDeathFXTransparencySlider", {
+    Title = "Death Ghost Transparency", Default = 0.28, Min = 0.05, Max = 0.85, Rounding = 2,
+    Callback = function(v) HUB.Vis.DeathFX.Transparency = math.clamp(tonumber(v) or 0.28, 0.05, 0.85) end,
+}) end)
+UI("Visual.DeathFXLifetime", function() return Tabs.Visual:AddSlider("PlayerDeathFXLifetimeSlider", {
+    Title = "Death Ghost Lifetime", Default = 1.15, Min = 0.5, Max = 2.5, Rounding = 2,
+    Callback = function(v) HUB.Vis.DeathFX.Lifetime = math.clamp(tonumber(v) or 1.15, 0.5, 2.5) end,
+}) end)
+UI("Visual.DeathFXOutline", function()
+    local t = Tabs.Visual:AddToggle("PlayerDeathFXOutlineToggle", { Title = "Death Ghost Outline", Default = true })
+    t:OnChanged(function(v) HUB.Vis.DeathFX.Outline = v and true or false end)
     return t
 end)
 
@@ -4518,6 +4544,38 @@ UI("Visual.SelfRecolorTransparency", function() return Tabs.Visual:AddSlider("Se
     Title = "Character Transparency", Description = "0 = solid, 0.95 = almost invisible", Default = 0.15, Min = 0, Max = 0.95, Rounding = 2,
     Callback = function(v) HUB.Vis.SelfRecolor.Transparency = math.clamp(tonumber(v) or 0.15, 0, 0.95); if HUB.Fn.SelfRecolorApply then HUB.Fn.SelfRecolorApply() end end,
 }) end)
+
+UI("Visual.MaterialCloneToggle", function()
+    local t = Tabs.Visual:AddToggle("MaterialCloneToggle", { Title = "Material Clone", Description = "Client-only colored copy that follows beside your character", Default = false })
+    t:OnChanged(function(v) HUB.Vis.MaterialClone.Enabled = v and true or false; if HUB.Fn.MaterialCloneSync then HUB.Fn.MaterialCloneSync() end end)
+    return t
+end)
+UI("Visual.MaterialCloneMaterial", function() return Tabs.Visual:AddDropdown("MaterialCloneMaterialDropdown", {
+    Title = "Clone Material", Values = { "ForceField", "Neon", "Glass" }, Default = "ForceField",
+    Callback = function(v) HUB.Vis.MaterialClone.Material = tostring(v or "ForceField"); if HUB.Fn.MaterialCloneApply then HUB.Fn.MaterialCloneApply() end end,
+}) end)
+UI("Visual.MaterialCloneColor", function()
+    local c = Tabs.Visual:AddColorpicker("MaterialCloneColorPicker", { Title = "Clone Color", Default = HUB.Vis.MaterialClone.Color })
+    c:OnChanged(function(v) if typeof(v) == "Color3" then HUB.Vis.MaterialClone.Color = v end; if HUB.Fn.MaterialCloneApply then HUB.Fn.MaterialCloneApply() end end)
+    return c
+end)
+UI("Visual.MaterialCloneTransparency", function() return Tabs.Visual:AddSlider("MaterialCloneTransparencySlider", {
+    Title = "Clone Transparency", Default = 0.42, Min = 0.05, Max = 0.9, Rounding = 2,
+    Callback = function(v) HUB.Vis.MaterialClone.Transparency = math.clamp(tonumber(v) or 0.42, 0.05, 0.9); if HUB.Fn.MaterialCloneApply then HUB.Fn.MaterialCloneApply() end end,
+}) end)
+UI("Visual.MaterialCloneSide", function() return Tabs.Visual:AddSlider("MaterialCloneSideSlider", {
+    Title = "Side Offset", Description = "Positive = right, negative = left", Default = 4.5, Min = -8, Max = 8, Rounding = 1,
+    Callback = function(v) HUB.Vis.MaterialClone.SideOffset = math.clamp(tonumber(v) or 4.5, -8, 8) end,
+}) end)
+UI("Visual.MaterialCloneBack", function() return Tabs.Visual:AddSlider("MaterialCloneBackSlider", {
+    Title = "Back Offset", Description = "Positive values place the clone behind", Default = 1.5, Min = -5, Max = 8, Rounding = 1,
+    Callback = function(v) HUB.Vis.MaterialClone.BackOffset = math.clamp(tonumber(v) or 1.5, -5, 8) end,
+}) end)
+UI("Visual.MaterialCloneOutline", function()
+    local t = Tabs.Visual:AddToggle("MaterialCloneOutlineToggle", { Title = "Clone Outline", Default = true })
+    t:OnChanged(function(v) HUB.Vis.MaterialClone.Outline = v and true or false; if HUB.Fn.MaterialCloneApply then HUB.Fn.MaterialCloneApply() end end)
+    return t
+end)
 
 UI("Visual.WeaponInfo", function() return Tabs.Visual:AddParagraph({
     Title = "Weapon Visuals",
@@ -4986,6 +5044,31 @@ function HUB.Fn.CompactVisualUI()
         "Visual.CharacterFXInfo",
     })
 
+    -- Farm, combat, player and utility groups use the same lazy popup owner.
+    -- The original controls keep their IDs/callbacks; only their cards move.
+    gear("Farm.Toggle", "Auto Farm settings", {
+        "Farm.SpeedSlider", "Farm.MinSpeedSlider", "Farm.AccelSlider", "Farm.BagLimit",
+    })
+    gear("Farm.UndergroundToggle", "Underground settings", { "Farm.UndergroundDepth" })
+    gear("Farm.PanicEvadeToggle", "Evade settings", { "Farm.PanicRadius" })
+    gear("Farm.TradeGuardToggle", "Trade Guard actions", { "Farm.TradeGuardAllow" })
+
+    gear("Roles.ESPToggle", "Role ESP settings", { "Visual.InnocentESPColor" })
+    gear("Roles.AutoShootToggle", "Auto Shoot settings", { "Roles.AutoShootRange", "Roles.AutoShootDelay" })
+    gear("Combat.WallKillToggle", "Wall Kill settings", { "Combat.WallKillDelay" })
+    gear("Combat.DesyncToggle", "Desync settings", {
+        "Combat.DesyncMode", "Combat.DesyncProtection", "Combat.DesyncGhostRadius", "Combat.DesyncSpeed",
+    })
+    gear("Blatant.AutoAim", "Auto Aim settings", { "Blatant.AimSmooth" })
+    gear("Blatant.KillAura", "Kill Aura settings", {
+        "Blatant.AuraDistance", "Blatant.AuraPull", "Blatant.AuraPullRadius", "Blatant.AuraSlow",
+    })
+
+    gear("Player.WalkToggle", "Movement settings", { "Player.WalkSlider", "Player.JumpSlider" })
+    gear("Player.FlyToggle", "Fly settings", { "Player.FlySlider" })
+    gear("Player.SpinToggle", "Spin settings", { "Player.SpinSpeed" })
+    gear("Misc.WebhookToggle", "Webhook settings", { "Misc.WebhookInput", "Misc.WebhookTest" })
+
     gear("Visual.AdvancedESPToggle", "Advanced ESP settings", {
         "Visual.Box", "Visual.Health", "Visual.Skeleton", "Visual.Arrows",
         "Visual.Flags", "Visual.Avatar", "Visual.AllowLocalToggle",
@@ -4994,8 +5077,9 @@ function HUB.Fn.CompactVisualUI()
         "Visual.MaterialChamsToggle",
     })
     gear("Visual.RoleAuraToggle", "Role effects settings", {
-        "Visual.DeathFXToggle", "Visual.GunIndicatorToggle", "Visual.MurdererFXToggle",
-        "Visual.SheriffTracerToggle", "Visual.SheriffOnlyCrosshair",
+        "Visual.DeathFXToggle", "Visual.DeathFXMaterial", "Visual.DeathFXTransparency",
+        "Visual.DeathFXLifetime", "Visual.DeathFXOutline", "Visual.GunIndicatorToggle",
+        "Visual.MurdererFXToggle", "Visual.SheriffTracerToggle", "Visual.SheriffOnlyCrosshair",
     })
     gear("Visual.CustomAmbientToggle", "World lighting settings", {
         "Visual.CustomAmbientIndoor", "Visual.CustomAmbientOutdoor",
@@ -5008,6 +5092,11 @@ function HUB.Fn.CompactVisualUI()
         "Visual.SelfOutlineNeon", "Visual.SelfOutlineColor", "Visual.SelfOutlineTransparency",
         "Visual.SelfRecolorToggle", "Visual.SelfRecolorNeon", "Visual.SelfRecolorColor",
         "Visual.SelfRecolorTransparency",
+    })
+    gear("Visual.MaterialCloneToggle", "Material Clone settings", {
+        "Visual.MaterialCloneMaterial", "Visual.MaterialCloneColor",
+        "Visual.MaterialCloneTransparency", "Visual.MaterialCloneSide",
+        "Visual.MaterialCloneBack", "Visual.MaterialCloneOutline",
     })
     gear("Visual.WeaponToggle", "Weapon visual settings", {
         "Visual.WeaponNeon", "Visual.WeaponMaterial", "Visual.WeaponOutline",
@@ -5058,12 +5147,6 @@ function HUB.Fn.CompactVisualUI()
         "Visual.BodyTrailRainbow",
     })
 end
-HUB.CompactUIOk, HUB.CompactUIError = pcall(HUB.Fn.CompactVisualUI)
-if not HUB.CompactUIOk then
-    _mm2_log("UIFAIL", "CompactVisualUI -> " .. tostring(HUB.CompactUIError))
-    warn("[MM2 UI] CompactVisualUI failed: " .. tostring(HUB.CompactUIError))
-end
-print("[GUI] Visual controls built; compact UI = " .. tostring(HUB.CompactUIOk))
 
 -- ─── PLAYER TAB ────────────────────────────────────────────
 UI("Player.Header", function() return Tabs.Player:AddParagraph({ Title = "Player", Content = "Character utilities" }) end)
@@ -5313,6 +5396,15 @@ UI("Misc.AcrylicToggle", function() return Tabs.Misc:AddToggle("AcrylicToggle", 
 UI("Misc.TransparentToggle", function() return Tabs.Misc:AddToggle("TransparentToggle", { Title = "Transparency", Default = InterfaceManager.Settings.Transparency, Callback = function(v) pcall(function() Fluent:ToggleTransparency(v) end); InterfaceManager.Settings.Transparency = v; SaveIfaceSettings() end }) end)
 pcall(function() Fluent:ToggleAcrylic(InterfaceManager.Settings.Acrylic) end)
 pcall(function() Fluent:ToggleTransparency(InterfaceManager.Settings.Transparency) end)
+
+-- Run compact grouping only after every tab has registered its controls. The
+-- old call happened before Player/Misc existed, so cross-tab gears were absent.
+HUB.CompactUIOk, HUB.CompactUIError = pcall(HUB.Fn.CompactVisualUI)
+if not HUB.CompactUIOk then
+    _mm2_log("UIFAIL", "CompactVisualUI -> " .. tostring(HUB.CompactUIError))
+    warn("[MM2 UI] CompactVisualUI failed: " .. tostring(HUB.CompactUIError))
+end
+print("[GUI] Controls built; compact UI = " .. tostring(HUB.CompactUIOk))
 
 -- ─── STATS TAB ─────────────────────────────────────────────
 local StatsPara = UI("Stats.Para", function() return Tabs.Stats:AddParagraph({ Title = "Session Stats", Content = "Coins: 0 | Time: 0s | Sessions: 0" }) end)
@@ -7441,7 +7533,7 @@ end
 --
 -- Важно: восстановление читает Desync.Part, а не текущего персонажа. Между
 -- Heartbeat и Stepped игрок может умереть/респавнуться, и запись настоящей
--- с��орости ушла бы в новую сборку -- то есть мы бы сами придали новому
+-- скорости ушла бы в новую сборку -- то есть мы бы сами придали новому
 -- персонажу скорость старого.
 function HUB.Fn.DesyncFakeVelocity(real)
     local d = HUB.Desync
@@ -8827,6 +8919,8 @@ FX.SaveOnly = {
     ["Visual.MurdererFXToggle"] = true, ["Visual.SheriffTracerToggle"] = true,
     ["Visual.SheriffOnlyCrosshair"] = true,
     ["Visual.RoleAuraToggle"] = true, ["Visual.DeathFXToggle"] = true,
+    ["Visual.DeathFXMaterial"] = true, ["Visual.DeathFXTransparency"] = true,
+    ["Visual.DeathFXLifetime"] = true, ["Visual.DeathFXOutline"] = true,
     ["Visual.CustomAmbientToggle"] = true, ["Visual.CustomAmbientIndoor"] = true,
     ["Visual.CustomAmbientOutdoor"] = true, ["Visual.ExposureToggle"] = true,
     ["Visual.ExposureValue"] = true, ["Visual.ShaderToggle"] = true,
@@ -8835,6 +8929,10 @@ FX.SaveOnly = {
     ["Visual.SelfOutlineColor"] = true, ["Visual.SelfOutlineTransparency"] = true,
     ["Visual.SelfRecolorToggle"] = true, ["Visual.SelfRecolorNeon"] = true,
     ["Visual.SelfRecolorColor"] = true, ["Visual.SelfRecolorTransparency"] = true,
+    ["Visual.MaterialCloneToggle"] = true, ["Visual.MaterialCloneMaterial"] = true,
+    ["Visual.MaterialCloneColor"] = true, ["Visual.MaterialCloneTransparency"] = true,
+    ["Visual.MaterialCloneSide"] = true, ["Visual.MaterialCloneBack"] = true,
+    ["Visual.MaterialCloneOutline"] = true,
     ["Visual.InnocentESPColor"] = true,
     ["Visual.WeaponToggle"] = true, ["Visual.WeaponNeon"] = true,
     ["Visual.WeaponMaterial"] = true, ["Visual.WeaponOutline"] = true,
@@ -8890,6 +8988,7 @@ FX.LoadLast = {
     ["Visual.CustomAmbientToggle"] = true, ["Visual.ExposureToggle"] = true,
     ["Visual.ShaderToggle"] = true,
     ["Visual.SelfOutlineToggle"] = true,
+    ["Visual.MaterialCloneToggle"] = true,
     ["Visual.WeaponToggle"] = true,
     ["Visual.KnifeTrailToggle"] = true,
     ["Visual.BulletTracerToggle"] = true,
@@ -9056,6 +9155,7 @@ FX.CharacterAddedConn = LocalPlayer.CharacterAdded:Connect(function(char)
     if HUB.Fn.ParticlesDestroy then pcall(HUB.Fn.ParticlesDestroy) end
     if HUB.Fn.SelfOutlineDestroy then pcall(HUB.Fn.SelfOutlineDestroy) end
     if HUB.Fn.SelfRecolorRestore then pcall(HUB.Fn.SelfRecolorRestore) end
+    if HUB.Fn.MaterialCloneDestroy then pcall(HUB.Fn.MaterialCloneDestroy) end
     if HUB.Fn.BodyTrailDestroy then pcall(HUB.Fn.BodyTrailDestroy) end
     if Invis.Active then
         Invis.Active = false
@@ -9125,6 +9225,9 @@ FX.CharacterAddedConn = LocalPlayer.CharacterAdded:Connect(function(char)
     end
     if char == LocalPlayer.Character and HUB.Vis.SelfRecolor.Enabled and HUB.Fn.SelfRecolorEnsure then
         pcall(HUB.Fn.SelfRecolorEnsure, char)
+    end
+    if char == LocalPlayer.Character and HUB.Vis.MaterialClone.Enabled and HUB.Fn.MaterialCloneSync then
+        pcall(HUB.Fn.MaterialCloneSync)
     end
     if HUB.Vis.Weapon.Enabled and HUB.Fn.WeaponVisualStep then
         pcall(HUB.Fn.WeaponVisualStep)
@@ -10053,6 +10156,109 @@ function HUB.Fn.SetSelfRecolor(on)
     state.Enabled = on and true or false
     if state.Enabled then HUB.Fn.SelfRecolorEnsure(LocalPlayer.Character) else HUB.Fn.SelfRecolorRestore() end
     return state.Enabled
+end
+
+function HUB.Fn.MaterialCloneDestroy()
+    local state = HUB.Vis.MaterialClone
+    if state.FollowConn then pcall(function() state.FollowConn:Disconnect() end); state.FollowConn = nil end
+    if state.Highlight then pcall(function() state.Highlight:Destroy() end); state.Highlight = nil end
+    if state.Clone then pcall(function() state.Clone:Destroy() end); state.Clone = nil end
+    state.Character = nil
+    state.RetryAt = 0
+end
+
+function HUB.Fn.MaterialCloneApply()
+    local state = HUB.Vis.MaterialClone
+    local clone = state.Clone
+    if not (state.Enabled and clone and clone.Parent) then return false end
+    local materials = { ForceField = Enum.Material.ForceField, Neon = Enum.Material.Neon, Glass = Enum.Material.Glass }
+    local material = materials[state.Material] or Enum.Material.ForceField
+    local transparency = math.clamp(tonumber(state.Transparency) or 0.42, 0.05, 0.9)
+    for _, obj in ipairs(clone:GetDescendants()) do
+        if obj:IsA("BasePart") then
+            obj.Color = state.Color
+            obj.Material = material
+            obj.Transparency = obj.Name == "HumanoidRootPart" and 1 or transparency
+            obj.LocalTransparencyModifier = 0
+        elseif obj:IsA("Decal") or obj:IsA("Texture") then
+            obj.Transparency = 1
+        elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") then
+            obj.Enabled = false
+        end
+    end
+    local hl = state.Highlight
+    if not (hl and hl.Parent) then
+        hl = Instance.new("Highlight")
+        hl.Name = "MM2MaterialCloneOutline_Client"
+        hl.Adornee = clone
+        hl.Parent = clone
+        state.Highlight = hl
+    end
+    hl.Enabled = state.Outline and true or false
+    hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    hl.FillColor = state.Color
+    hl.OutlineColor = state.Color:Lerp(Color3.new(1, 1, 1), 0.34)
+    hl.FillTransparency = math.clamp(transparency + 0.38, 0.72, 0.97)
+    hl.OutlineTransparency = math.clamp(transparency * 0.42, 0.04, 0.55)
+    return true
+end
+
+function HUB.Fn.MaterialCloneBuild(char)
+    local state = HUB.Vis.MaterialClone
+    HUB.Fn.MaterialCloneDestroy()
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildWhichIsA("Humanoid")
+    if not (state.Enabled and char == LocalPlayer.Character and root and hum and hum.Health > 0) then return false end
+    local oldArchivable = char.Archivable
+    char.Archivable = true
+    local ok, clone = pcall(function() return char:Clone() end)
+    char.Archivable = oldArchivable
+    if not ok or not clone then state.RetryAt = tick() + 1; return false end
+    clone.Name = "MM2MaterialClone_Client"
+    for _, obj in ipairs(clone:GetDescendants()) do
+        if obj:IsA("Script") or obj:IsA("LocalScript") or obj:IsA("ModuleScript") or obj:IsA("Tool") or obj:IsA("Sound") then
+            obj:Destroy()
+        elseif obj:IsA("BasePart") then
+            obj.Anchored = true
+            obj.CanCollide = false
+            obj.CanTouch = false
+            obj.CanQuery = false
+            obj.Massless = true
+        elseif obj:IsA("Humanoid") then
+            obj.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+            obj.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+            obj.NameDisplayDistance = 0
+            obj.AutoRotate = false
+        end
+    end
+    clone.Parent = Workspace
+    state.Character = char
+    state.Clone = clone
+    state.RootOffset = root.CFrame:ToObjectSpace(clone:GetPivot())
+    HUB.Fn.MaterialCloneApply()
+    state.FollowConn = RunService.RenderStepped:Connect(function()
+        if not (_mm2_alive and state.Enabled and state.Clone == clone and clone.Parent and state.Character == LocalPlayer.Character) then
+            if state.Enabled then task.defer(HUB.Fn.MaterialCloneSync) else HUB.Fn.MaterialCloneDestroy() end
+            return
+        end
+        local liveRoot = state.Character and state.Character:FindFirstChild("HumanoidRootPart")
+        local liveHum = state.Character and state.Character:FindFirstChildWhichIsA("Humanoid")
+        if not (liveRoot and liveHum and liveHum.Health > 0) then task.defer(HUB.Fn.MaterialCloneSync); return end
+        local target = liveRoot.CFrame * CFrame.new(tonumber(state.SideOffset) or 4.5, 0, tonumber(state.BackOffset) or 1.5) * state.RootOffset
+        pcall(function() clone:PivotTo(target) end)
+    end)
+    return true
+end
+
+function HUB.Fn.MaterialCloneSync()
+    local state = HUB.Vis.MaterialClone
+    if not state.Enabled then HUB.Fn.MaterialCloneDestroy(); return false end
+    local char = LocalPlayer.Character
+    local hum = char and char:FindFirstChildWhichIsA("Humanoid")
+    local valid = state.Clone and state.Clone.Parent and state.Character == char and hum and hum.Health > 0 and state.FollowConn
+    if valid then return HUB.Fn.MaterialCloneApply() end
+    if tick() < (state.RetryAt or 0) then return false end
+    return HUB.Fn.MaterialCloneBuild(char)
 end
 
 function HUB.Fn.WeaponVisualRestore(tool)
@@ -11081,12 +11287,12 @@ function HUB.Fn.DeathFXFolder()
     return folder
 end
 
-function HUB.Fn.DeathFXBurst(role, position)
+function HUB.Fn.DeathFXBurst(role, position, character, deathPivot)
     local state = HUB.Vis.DeathFX
     if not (state.Enabled and typeof(position) == "Vector3") then return end
     local folder = HUB.Fn.DeathFXFolder()
     local holder = Instance.new("Part")
-    holder.Name = "Burst"
+    holder.Name = "MaterialDeathEffect"
     holder.Anchored = true; holder.CanCollide = false; holder.CanQuery = false; holder.CanTouch = false
     holder.Transparency = 1; holder.Size = Vector3.new(0.2, 0.2, 0.2); holder.CFrame = CFrame.new(position)
     holder.Parent = folder
@@ -11114,31 +11320,98 @@ function HUB.Fn.DeathFXBurst(role, position)
     local light = Instance.new("PointLight")
     light.Name, light.Color, light.Brightness, light.Range = "Flash", color, 5, 12
     light.Shadows, light.Parent = false, holder
+
+    local ghost, ghostParts, ghostHighlight = nil, {}, nil
+    if character and character:IsA("Model") then
+        local oldArchivable = character.Archivable
+        character.Archivable = true
+        local ok, cloned = pcall(function() return character:Clone() end)
+        character.Archivable = oldArchivable
+        if ok and cloned then
+            ghost = cloned
+            ghost.Name = "MaterialGhost"
+            local materials = { ForceField = Enum.Material.ForceField, Neon = Enum.Material.Neon, Glass = Enum.Material.Glass }
+            local material = materials[state.Material] or Enum.Material.ForceField
+            local baseTransparency = math.clamp(tonumber(state.Transparency) or 0.28, 0.05, 0.85)
+            for _, obj in ipairs(ghost:GetDescendants()) do
+                if obj:IsA("Script") or obj:IsA("LocalScript") or obj:IsA("ModuleScript") or obj:IsA("Tool") or obj:IsA("Sound")
+                    or obj:IsA("Shirt") or obj:IsA("Pants") or obj:IsA("ShirtGraphic") or obj:IsA("SurfaceAppearance") then
+                    obj:Destroy()
+                elseif obj:IsA("BasePart") then
+                    obj.Anchored = true; obj.CanCollide = false; obj.CanTouch = false; obj.CanQuery = false
+                    obj.CastShadow = false; obj.Massless = true; obj.Material = material; obj.Color = color
+                    obj.Transparency = obj.Name == "HumanoidRootPart" and 1 or baseTransparency
+                    obj.LocalTransparencyModifier = 0
+                    pcall(function() if obj:IsA("MeshPart") then obj.TextureID = "" end end)
+                    ghostParts[#ghostParts + 1] = { Part = obj, Base = obj.Transparency }
+                elseif obj:IsA("Decal") or obj:IsA("Texture") then
+                    obj.Transparency = 1
+                elseif obj:IsA("SpecialMesh") then
+                    obj.TextureId = ""
+                elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") then
+                    obj.Enabled = false
+                elseif obj:IsA("Humanoid") then
+                    obj.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+                    obj.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+                    obj.NameDisplayDistance = 0; obj.AutoRotate = false
+                end
+            end
+            ghost.Parent = holder
+            if typeof(deathPivot) == "CFrame" then pcall(function() ghost:PivotTo(deathPivot) end) end
+            if state.Outline then
+                ghostHighlight = Instance.new("Highlight")
+                ghostHighlight.Name = "MaterialGhostOutline"
+                ghostHighlight.Adornee = ghost; ghostHighlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                ghostHighlight.FillColor = color; ghostHighlight.OutlineColor = color:Lerp(Color3.new(1, 1, 1), 0.34)
+                ghostHighlight.FillTransparency = math.clamp(baseTransparency + 0.46, 0.76, 0.98)
+                ghostHighlight.OutlineTransparency = math.clamp(baseTransparency * 0.55, 0.05, 0.72)
+                ghostHighlight.Parent = ghost
+            end
+        end
+    end
+
     state.Active[#state.Active + 1] = holder
     while #state.Active > state.MaxActive do
         local old = table.remove(state.Active, 1)
         if old then pcall(function() old:Destroy() end) end
     end
     local generation = state.Generation
-    task.delay(1.1, function()
+    local life = math.clamp(tonumber(state.Lifetime) or 1.15, 0.5, 2.5)
+    task.delay(life + 0.5, function()
         if holder and holder.Parent then pcall(function() holder:Destroy() end) end
     end)
     task.spawn(function()
-        local born, life = tick(), 0.65
-        while state.Enabled and generation == state.Generation and ring.Parent and tick() - born < life do
-            local alpha = math.clamp((tick() - born) / life, 0, 1)
-            local diameter = 1.2 + alpha * 10
-            ring.Size = Vector3.new(0.08, diameter, diameter)
-            ring.Transparency = 0.12 + alpha * 0.88
+        local born, ringLife = tick(), math.min(0.65, life)
+        while state.Enabled and generation == state.Generation and holder.Parent and tick() - born < life do
+            local elapsed = tick() - born
+            local alpha = math.clamp(elapsed / life, 0, 1)
+            local ringAlpha = math.clamp(elapsed / ringLife, 0, 1)
+            local diameter = 1.2 + ringAlpha * 10
+            if ring and ring.Parent then
+                ring.Size = Vector3.new(0.08, diameter, diameter)
+                ring.Transparency = 0.12 + ringAlpha * 0.88
+            end
             if ring2 and ring2.Parent then
                 ring2.Size = Vector3.new(0.05, diameter * 0.62, diameter * 0.62)
-                ring2.Transparency = 0.28 + alpha * 0.72
+                ring2.Transparency = 0.28 + ringAlpha * 0.72
             end
-            if light and light.Parent then light.Brightness = 5 * (1 - alpha) end
+            if light and light.Parent then light.Brightness = 5 * (1 - ringAlpha) end
+            local fade = math.clamp((alpha - 0.12) / 0.88, 0, 1)
+            fade = 1 - (1 - fade) * (1 - fade)
+            for _, entry in ipairs(ghostParts) do
+                local part = entry.Part
+                if part and part.Parent then part.Transparency = entry.Base + (1 - entry.Base) * fade end
+            end
+            if ghostHighlight and ghostHighlight.Parent then
+                ghostHighlight.FillTransparency = math.clamp(0.78 + fade * 0.22, 0, 1)
+                ghostHighlight.OutlineTransparency = math.clamp(0.08 + fade * 0.92, 0, 1)
+            end
             RunService.Heartbeat:Wait()
         end
         pcall(function() holder:Destroy() end)
-        for i = #state.Active, 1, -1 do if state.Active[i] == holder or not state.Active[i].Parent then table.remove(state.Active, i) end end
+        for i = #state.Active, 1, -1 do
+            if state.Active[i] == holder or not state.Active[i].Parent then table.remove(state.Active, i) end
+        end
     end)
 end
 
@@ -11152,7 +11425,9 @@ function HUB.Fn.DeathFXBind(plr)
     local role = ESPRoleOf(plr)
     state.Bound[hum] = hum.Died:Connect(function()
         local pos = root and root.Parent and root.Position
-        if pos then pcall(HUB.Fn.DeathFXBurst, role, pos) end
+        local pivot = nil
+        if char and char.Parent then pcall(function() pivot = char:GetPivot() end) end
+        if pos then pcall(HUB.Fn.DeathFXBurst, role, pos, char, pivot) end
     end)
 end
 
@@ -12753,6 +13028,7 @@ function HUB.Fn.StartVisuals()
             if HUB.Vis.Particles.Enabled then pcall(HUB.Fn.ParticlesEnsure, LocalPlayer.Character) end
             if HUB.Vis.SelfOutline.Enabled then pcall(HUB.Fn.SelfOutlineEnsure, LocalPlayer.Character) end
             if HUB.Vis.SelfRecolor.Enabled then pcall(HUB.Fn.SelfRecolorEnsure, LocalPlayer.Character) end
+            if HUB.Vis.MaterialClone.Enabled then pcall(HUB.Fn.MaterialCloneSync) end
             if HUB.Vis.Weapon.Enabled then pcall(HUB.Fn.WeaponVisualStep) end
             if HUB.Vis.KnifeTrail.Enabled then pcall(HUB.Fn.KnifeTrailEnsure) end
             if HUB.Vis.BulletTracer.Enabled then pcall(HUB.Fn.BulletTracerEnsure) end
@@ -12796,6 +13072,8 @@ function HUB.Fn.VisualsCleanup()
     pcall(function() HUB.Fn.SetParticles(false) end)
     pcall(function() HUB.Fn.SetSelfOutline(false) end)
     pcall(function() HUB.Fn.SetSelfRecolor(false) end)
+    HUB.Vis.MaterialClone.Enabled = false
+    pcall(HUB.Fn.MaterialCloneDestroy)
     pcall(function() HUB.Fn.SetWeaponVisuals(false) end)
     pcall(function() HUB.Fn.SetKnifeTrail(false) end)
     pcall(function() HUB.Fn.SetBulletTracer(false) end)
