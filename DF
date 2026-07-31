@@ -3108,8 +3108,11 @@ local HUB = {
         },
         -- Кастомное небо и курсор: id вводит пользователь, SkyOld -- родное
         -- небо карты, отложенное на время работы фичи.
-        SkyOn = false,
+        SkyOn = false, SkyPreset = "Dark Night",
         SkyIds = { Bk = "", Dn = "", Ft = "", Lf = "", Rt = "", Up = "" },
+        SkyPresets = {
+            ["Dark Night"] = { Bk = "12064107", Dn = "12064152", Ft = "12064121", Lf = "12063984", Rt = "12064115", Up = "12064131" },
+        },
         SkyInst = nil, SkyNative = nil, SkyApplied = nil, SkyLogged = false,
         CursorOn = false, CursorId = "", CursorUrl = nil,
         CursorSnapshot = nil, CursorBound = false,
@@ -3154,10 +3157,10 @@ local HUB = {
             Active = {}, LastJump = 0, MaxActive = 4,
         },
         Particles = {
-            Enabled = false, Color = Color3.fromRGB(118, 205, 255),
-            Transparency = 0.12, Count = 18, Size = 0.65,
-            Radius = 100, Speed = 5, Lifetime = 4.5, Shape = "Snowflake",
-            TrailEnabled = true, TrailLifetime = 0.22,
+            Enabled = false, Color = Color3.fromRGB(235, 245, 255),
+            Transparency = 0.22, Count = 26, Size = 0.28,
+            Radius = 100, Speed = 5, Lifetime = 4.5, Shape = "Circle",
+            TrailEnabled = false, TrailLifetime = 0.22,
             Neon = false, Rainbow = false, Hue = 0,
             Character = nil, Folder = nil, Parts = {}, BoundsKey = nil,
             BoundsCenter = nil, BoundsHalf = nil,
@@ -3176,9 +3179,9 @@ local HUB = {
         MaterialClone = {
             Enabled = false, Color = Color3.fromRGB(128, 82, 255),
             Transparency = 0.42, Material = "ForceField", Outline = true,
-            SideOffset = 4.5, BackOffset = 1.5,
+            FollowSpeed = 6.5, SnapDistance = 45,
             Character = nil, Clone = nil, Highlight = nil, FollowConn = nil,
-            RootOffset = CFrame.new(), RetryAt = 0,
+            PartPairs = {}, RetryAt = 0,
         },
         -- Локальное оформление точных MM2-инструментов Gun и Knife. Исходные
         -- Material/Color сохраняются по каждой детали и возвращаются при off,
@@ -4546,7 +4549,7 @@ UI("Visual.SelfRecolorTransparency", function() return Tabs.Visual:AddSlider("Se
 }) end)
 
 UI("Visual.MaterialCloneToggle", function()
-    local t = Tabs.Visual:AddToggle("MaterialCloneToggle", { Title = "Material Clone", Description = "Client-only colored copy that follows beside your character", Default = false })
+    local t = Tabs.Visual:AddToggle("MaterialCloneToggle", { Title = "Material Clone", Description = "Client-only material shadow that starts inside you and smoothly chases your movement and pose", Default = false })
     t:OnChanged(function(v) HUB.Vis.MaterialClone.Enabled = v and true or false; if HUB.Fn.MaterialCloneSync then HUB.Fn.MaterialCloneSync() end end)
     return t
 end)
@@ -4563,13 +4566,13 @@ UI("Visual.MaterialCloneTransparency", function() return Tabs.Visual:AddSlider("
     Title = "Clone Transparency", Default = 0.42, Min = 0.05, Max = 0.9, Rounding = 2,
     Callback = function(v) HUB.Vis.MaterialClone.Transparency = math.clamp(tonumber(v) or 0.42, 0.05, 0.9); if HUB.Fn.MaterialCloneApply then HUB.Fn.MaterialCloneApply() end end,
 }) end)
-UI("Visual.MaterialCloneSide", function() return Tabs.Visual:AddSlider("MaterialCloneSideSlider", {
-    Title = "Side Offset", Description = "Positive = right, negative = left", Default = 4.5, Min = -8, Max = 8, Rounding = 1,
-    Callback = function(v) HUB.Vis.MaterialClone.SideOffset = math.clamp(tonumber(v) or 4.5, -8, 8) end,
+UI("Visual.MaterialCloneFollowSpeed", function() return Tabs.Visual:AddSlider("MaterialCloneFollowSpeedSlider", {
+    Title = "Clone Follow Speed", Description = "Lower = longer trailing delay, higher = catches up faster", Default = 6.5, Min = 1.5, Max = 18, Rounding = 1,
+    Callback = function(v) HUB.Vis.MaterialClone.FollowSpeed = math.clamp(tonumber(v) or 6.5, 1.5, 18) end,
 }) end)
-UI("Visual.MaterialCloneBack", function() return Tabs.Visual:AddSlider("MaterialCloneBackSlider", {
-    Title = "Back Offset", Description = "Positive values place the clone behind", Default = 1.5, Min = -5, Max = 8, Rounding = 1,
-    Callback = function(v) HUB.Vis.MaterialClone.BackOffset = math.clamp(tonumber(v) or 1.5, -5, 8) end,
+UI("Visual.MaterialCloneSnapDistance", function() return Tabs.Visual:AddSlider("MaterialCloneSnapDistanceSlider", {
+    Title = "Teleport Reset Distance", Description = "Snap inside you after a large teleport so the clone never crosses the map", Default = 45, Min = 15, Max = 150, Rounding = 0,
+    Callback = function(v) HUB.Vis.MaterialClone.SnapDistance = math.clamp(tonumber(v) or 45, 15, 150) end,
 }) end)
 UI("Visual.MaterialCloneOutline", function()
     local t = Tabs.Visual:AddToggle("MaterialCloneOutlineToggle", { Title = "Clone Outline", Default = true })
@@ -4733,7 +4736,15 @@ UI("Visual.Preset", function()
     return d
 end)
 
-UI("Visual.SkyInfo", function() return Tabs.Visual:AddParagraph({ Title = "Custom Skybox", Content = "Полноценное небо из 6 image ID. Вставь каждую грань; значения обновляются сразу. Если хотя бы одна грань пустая или неверная, родное небо останется." }) end)
+UI("Visual.SkyInfo", function() return Tabs.Visual:AddParagraph({ Title = "Custom Skybox", Content = "Built-in dark night preset or manual six-face image IDs. Original map sky is restored when disabled." }) end)
+UI("Visual.SkyPreset", function() return Tabs.Visual:AddDropdown("SkyPresetDropdown", {
+    Title = "Sky Preset", Values = { "Dark Night", "Manual" }, Default = "Dark Night",
+    Callback = function(v)
+        HUB.Vis.SkyPreset = tostring(v or "Dark Night")
+        HUB.Vis.SkyApplied = nil
+        if HUB.Vis.SkyOn and HUB.Fn.ApplySky then HUB.Fn.ApplySky(true) end
+    end,
+}) end)
 
 for _, face in ipairs({
     { Key = "Bk", Id = "SkyBkInput", Title = "Sky Back ID" },
@@ -4744,16 +4755,16 @@ for _, face in ipairs({
     { Key = "Up", Id = "SkyUpInput", Title = "Sky Up ID" },
 }) do
     UI("Visual." .. face.Id, function()
-        return Tabs.Visual:AddInput(face.Id, { Title = face.Title, Default = "", Placeholder = "image id or Roblox link", Numeric = false, Finished = false, Callback = function(v)
+        return Tabs.Visual:AddInput(face.Id, { Title = face.Title, Default = "", Placeholder = "manual image id or Roblox link", Numeric = false, Finished = false, Callback = function(v)
             HUB.Vis.SkyIds[face.Key] = tostring(v or "")
             HUB.Vis.SkyApplied = nil
-            if HUB.Vis.SkyOn and HUB.Fn.ApplySky then HUB.Fn.ApplySky(true) end
+            if HUB.Vis.SkyOn and HUB.Vis.SkyPreset == "Manual" and HUB.Fn.ApplySky then HUB.Fn.ApplySky(true) end
         end })
     end)
 end
 
 UI("Visual.Sky", function()
-    local t = Tabs.Visual:AddToggle("SkyToggle", { Title = "Custom Sky", Description = "Replace the map sky with your image (original is restored on off)", Default = false })
+    local t = Tabs.Visual:AddToggle("SkyToggle", { Title = "Custom Sky", Description = "Use the dark night preset or your manual six-face skybox", Default = false })
     t:OnChanged(function(v)
         HUB.Vis.SkyOn = v and true or false
         if HUB.Fn.SetSky then HUB.Fn.SetSky(v) end
@@ -4936,43 +4947,21 @@ UI("Visual.JumpCircleRainbow", function()
 end)
 
 UI("Visual.ParticlesToggle", function()
-    local t = Tabs.Visual:AddToggle("CustomParticlesToggle", { Title = "World Particles", Description = "Smooth map-wide snowfall with sway, random scale, rotation, fading and short trails", Default = false })
+    local t = Tabs.Visual:AddToggle("CustomParticlesToggle", { Title = "Snow Dots", Description = "Smooth map-wide dotted snowfall with customizable color and transparency", Default = false })
     t:OnChanged(function(v) HUB.Vis.Particles.Enabled = v and true or false; if HUB.Fn.SetParticles then HUB.Fn.SetParticles(v) end end)
     return t
 end)
-UI("Visual.ParticlesNeon", function()
-    local t = Tabs.Visual:AddToggle("CustomParticlesNeonToggle", { Title = "Neon Particles", Description = "Glowing circles, brighter glyphs and emissive particle trails", Default = false })
-    t:OnChanged(function(v) HUB.Vis.Particles.Neon = v and true or false; if HUB.Fn.ParticlesApply then HUB.Fn.ParticlesApply() end end)
-    return t
-end)
 UI("Visual.ParticlesColor", function()
-    local c = Tabs.Visual:AddColorpicker("CustomParticlesColorPicker", { Title = "Particle Color", Default = HUB.Vis.Particles.Color })
+    local c = Tabs.Visual:AddColorpicker("CustomParticlesColorPicker", { Title = "Snow Color", Default = HUB.Vis.Particles.Color })
     c:OnChanged(function(v) if typeof(v) == "Color3" then HUB.Vis.Particles.Color = v end; if HUB.Fn.ParticlesApply then HUB.Fn.ParticlesApply() end end)
     return c
 end)
-UI("Visual.ParticlesTransparency", function() return Tabs.Visual:AddSlider("CustomParticlesTransparencySlider", { Title = "Particle Transparency", Default = 0.12, Min = 0, Max = 0.9, Rounding = 2, Callback = function(v) HUB.Vis.Particles.Transparency = math.clamp(tonumber(v) or 0.12, 0, 0.9); if HUB.Fn.ParticlesApply then HUB.Fn.ParticlesApply() end end }) end)
-UI("Visual.ParticlesShape", function()
-    return Tabs.Visual:AddDropdown("CustomParticlesShapeDropdown", {
-        Title = "Particle Shape", Values = { "Snowflake", "Star", "Circle" }, Default = "Snowflake",
-        Callback = function(v) local p = HUB.Vis.Particles; p.Shape = tostring(v or "Snowflake"); p.Dirty = true; p.RebuildAt = tick() + 0.05 end,
-    })
-end)
-UI("Visual.ParticlesCount", function() return Tabs.Visual:AddSlider("CustomParticlesCountSlider", { Title = "Particle Count", Default = 18, Min = 5, Max = 60, Rounding = 0, Callback = function(v) local p = HUB.Vis.Particles; p.Count = math.clamp(math.floor((tonumber(v) or 18) + 0.5), 5, 60); p.Dirty = true; p.RebuildAt = tick() + 0.12 end }) end)
-UI("Visual.ParticlesSize", function() return Tabs.Visual:AddSlider("CustomParticlesSizeSlider", { Title = "Particle Size", Default = 0.65, Min = 0.2, Max = 2, Rounding = 2, Callback = function(v) local p = HUB.Vis.Particles; p.Size = math.clamp(tonumber(v) or 0.65, 0.2, 2); p.Dirty = true; p.RebuildAt = tick() + 0.08 end }) end)
+UI("Visual.ParticlesTransparency", function() return Tabs.Visual:AddSlider("CustomParticlesTransparencySlider", { Title = "Snow Transparency", Default = 0.22, Min = 0, Max = 0.9, Rounding = 2, Callback = function(v) HUB.Vis.Particles.Transparency = math.clamp(tonumber(v) or 0.22, 0, 0.9); if HUB.Fn.ParticlesApply then HUB.Fn.ParticlesApply() end end }) end)
+UI("Visual.ParticlesCount", function() return Tabs.Visual:AddSlider("CustomParticlesCountSlider", { Title = "Snow Dot Count", Default = 26, Min = 5, Max = 60, Rounding = 0, Callback = function(v) local p = HUB.Vis.Particles; p.Count = math.clamp(math.floor((tonumber(v) or 26) + 0.5), 5, 60); p.Dirty = true; p.RebuildAt = tick() + 0.12 end }) end)
+UI("Visual.ParticlesSize", function() return Tabs.Visual:AddSlider("CustomParticlesSizeSlider", { Title = "Snow Dot Size", Default = 0.28, Min = 0.08, Max = 1.2, Rounding = 2, Callback = function(v) local p = HUB.Vis.Particles; p.Size = math.clamp(tonumber(v) or 0.28, 0.08, 1.2); p.Dirty = true; p.RebuildAt = tick() + 0.08 end }) end)
 UI("Visual.ParticlesRadius", function() return Tabs.Visual:AddSlider("CustomParticlesRadiusSlider", { Title = "Map Coverage", Description = "Maximum half-size used only on abnormally huge maps", Default = 100, Min = 30, Max = 250, Rounding = 0, Callback = function(v) local p = HUB.Vis.Particles; p.Radius = math.clamp(tonumber(v) or 100, 30, 250); p.BoundsKey = nil; if p.Enabled and HUB.Fn.ParticlesRefreshBounds then HUB.Fn.ParticlesRefreshBounds(); for _, entry in ipairs(p.Parts) do HUB.Fn.ParticleRespawn(entry, true) end end end }) end)
 UI("Visual.ParticlesSpeed", function() return Tabs.Visual:AddSlider("CustomParticlesSpeedSlider", { Title = "Flight Speed", Description = "Studs per second", Default = 5, Min = 1, Max = 20, Rounding = 1, Callback = function(v) HUB.Vis.Particles.Speed = math.clamp(tonumber(v) or 5, 1, 20) end }) end)
 UI("Visual.ParticlesLifetime", function() return Tabs.Visual:AddSlider("CustomParticlesLifetimeSlider", { Title = "Particle Lifetime", Description = "Seconds before a particle fades and respawns", Default = 4.5, Min = 1, Max = 12, Rounding = 1, Callback = function(v) HUB.Vis.Particles.Lifetime = math.clamp(tonumber(v) or 4.5, 1, 12) end }) end)
-UI("Visual.ParticlesTrail", function()
-    local t = Tabs.Visual:AddToggle("CustomParticlesTrailToggle", { Title = "Particle Trails", Description = "Short soft trail behind each falling particle", Default = true })
-    t:OnChanged(function(v) HUB.Vis.Particles.TrailEnabled = v and true or false; if HUB.Fn.ParticlesApply then HUB.Fn.ParticlesApply() end end)
-    return t
-end)
-UI("Visual.ParticlesTrailLifetime", function() return Tabs.Visual:AddSlider("CustomParticlesTrailLifetimeSlider", { Title = "Trail Length", Description = "Trail lifetime in seconds", Default = 0.22, Min = 0.05, Max = 0.6, Rounding = 2, Callback = function(v) HUB.Vis.Particles.TrailLifetime = math.clamp(tonumber(v) or 0.22, 0.05, 0.6); if HUB.Fn.ParticlesApply then HUB.Fn.ParticlesApply() end end }) end)
-UI("Visual.ParticlesRainbow", function()
-    local t = Tabs.Visual:AddToggle("CustomParticlesRainbowToggle", { Title = "Rainbow Particles", Description = "Animate a smooth spectrum across all world particles", Default = false })
-    t:OnChanged(function(v) HUB.Vis.Particles.Rainbow = v and true or false; if HUB.Fn.ParticlesApply then HUB.Fn.ParticlesApply() end; if HUB.Fn.VisualFXSync then HUB.Fn.VisualFXSync() end end)
-    return t
-end)
 
 UI("Visual.BodyTrailToggle", function()
     local t = Tabs.Visual:AddToggle("BodyTrailToggle", { Title = "Body Trail", Description = "One wide central trail behind the character", Default = false })
@@ -5095,8 +5084,8 @@ function HUB.Fn.CompactVisualUI()
     })
     gear("Visual.MaterialCloneToggle", "Material Clone settings", {
         "Visual.MaterialCloneMaterial", "Visual.MaterialCloneColor",
-        "Visual.MaterialCloneTransparency", "Visual.MaterialCloneSide",
-        "Visual.MaterialCloneBack", "Visual.MaterialCloneOutline",
+        "Visual.MaterialCloneTransparency", "Visual.MaterialCloneFollowSpeed",
+        "Visual.MaterialCloneSnapDistance", "Visual.MaterialCloneOutline",
     })
     gear("Visual.WeaponToggle", "Weapon visual settings", {
         "Visual.WeaponNeon", "Visual.WeaponMaterial", "Visual.WeaponOutline",
@@ -5118,9 +5107,9 @@ function HUB.Fn.CompactVisualUI()
         "Visual.CrosshairDot", "Visual.CrosshairOutline", "Visual.CrosshairRainbow",
     })
     gear("Visual.Sky", "Skybox and camera settings", {
-        "Visual.SkyBkInput", "Visual.SkyDnInput", "Visual.SkyFtInput",
-        "Visual.SkyLfInput", "Visual.SkyRtInput", "Visual.SkyUpInput",
-        "Visual.CursorId", "Visual.Cursor",
+        "Visual.SkyPreset", "Visual.SkyBkInput", "Visual.SkyDnInput",
+        "Visual.SkyFtInput", "Visual.SkyLfInput", "Visual.SkyRtInput",
+        "Visual.SkyUpInput", "Visual.CursorId", "Visual.Cursor",
     })
     gear("Visual.ChinaHatToggle", "China Hat settings", {
         "Visual.ChinaHatNeon", "Visual.ChinaHatColor", "Visual.ChinaHatTransparency",
@@ -5135,11 +5124,10 @@ function HUB.Fn.CompactVisualUI()
         "Visual.JumpCircleRadius", "Visual.JumpCircleThickness", "Visual.JumpCircleLifetime",
         "Visual.JumpCircleRainbow",
     })
-    gear("Visual.ParticlesToggle", "World particles settings", {
-        "Visual.ParticlesNeon", "Visual.ParticlesColor", "Visual.ParticlesTransparency",
-        "Visual.ParticlesShape", "Visual.ParticlesCount", "Visual.ParticlesSize",
-        "Visual.ParticlesRadius", "Visual.ParticlesSpeed", "Visual.ParticlesLifetime",
-        "Visual.ParticlesTrail", "Visual.ParticlesTrailLifetime", "Visual.ParticlesRainbow",
+    gear("Visual.ParticlesToggle", "Snow Dot settings", {
+        "Visual.ParticlesColor", "Visual.ParticlesTransparency", "Visual.ParticlesCount",
+        "Visual.ParticlesSize", "Visual.ParticlesRadius", "Visual.ParticlesSpeed",
+        "Visual.ParticlesLifetime",
     })
     gear("Visual.BodyTrailToggle", "Body Trail settings", {
         "Visual.BodyTrailNeon", "Visual.BodyTrailColor", "Visual.BodyTrailTransparency",
@@ -7446,7 +7434,7 @@ local function AntiFlingStep()
         -- это всегда бешеная скорость. Без этого различения защита откатывала
         -- игрока обратно в лобби каждый раунд: персонаж при таком телепорте не
         -- пересоздаётся, поэтому ветка "новый персонаж" не срабатывала, и
-        -- скрипт молча возвращал игрока на спавн, а фарм оставался без карты.
+        -- скрипт молча возвращал игрока на спа��н, а фарм оставался без карты.
         local calmMove = hrp.AssemblyLinearVelocity.Magnitude < K.AF_MAX_SPEED
             and hrp.AssemblyAngularVelocity.Magnitude < K.AF_MAX_SPIN
             and now >= _afHoldUntil
@@ -8903,6 +8891,7 @@ FX.NoSave = {
 -- FX владеет только визуалами, которым нужна строгая очередность загрузки и
 -- поддержка Color3. Остальные опции остаются профилями Fluent SaveManager.
 FX.SaveOnly = {
+    ["Visual.SkyPreset"] = true,
     ["Visual.SkyBkInput"] = true, ["Visual.SkyDnInput"] = true,
     ["Visual.SkyFtInput"] = true, ["Visual.SkyLfInput"] = true,
     ["Visual.SkyRtInput"] = true, ["Visual.SkyUpInput"] = true,
@@ -8931,7 +8920,7 @@ FX.SaveOnly = {
     ["Visual.SelfRecolorColor"] = true, ["Visual.SelfRecolorTransparency"] = true,
     ["Visual.MaterialCloneToggle"] = true, ["Visual.MaterialCloneMaterial"] = true,
     ["Visual.MaterialCloneColor"] = true, ["Visual.MaterialCloneTransparency"] = true,
-    ["Visual.MaterialCloneSide"] = true, ["Visual.MaterialCloneBack"] = true,
+    ["Visual.MaterialCloneFollowSpeed"] = true, ["Visual.MaterialCloneSnapDistance"] = true,
     ["Visual.MaterialCloneOutline"] = true,
     ["Visual.InnocentESPColor"] = true,
     ["Visual.WeaponToggle"] = true, ["Visual.WeaponNeon"] = true,
@@ -8961,14 +8950,10 @@ FX.SaveOnly = {
     ["Visual.JumpCircleTransparency"] = true, ["Visual.JumpCircleRadius"] = true,
     ["Visual.JumpCircleThickness"] = true, ["Visual.JumpCircleLifetime"] = true,
     ["Visual.JumpCircleRainbow"] = true,
-    ["Visual.ParticlesToggle"] = true, ["Visual.ParticlesNeon"] = true,
-    ["Visual.ParticlesColor"] = true,
-    ["Visual.ParticlesTransparency"] = true, ["Visual.ParticlesShape"] = true,
-    ["Visual.ParticlesCount"] = true,
+    ["Visual.ParticlesToggle"] = true, ["Visual.ParticlesColor"] = true,
+    ["Visual.ParticlesTransparency"] = true, ["Visual.ParticlesCount"] = true,
     ["Visual.ParticlesSize"] = true, ["Visual.ParticlesRadius"] = true,
     ["Visual.ParticlesSpeed"] = true, ["Visual.ParticlesLifetime"] = true,
-    ["Visual.ParticlesTrail"] = true, ["Visual.ParticlesTrailLifetime"] = true,
-    ["Visual.ParticlesRainbow"] = true,
     ["Visual.BodyTrailToggle"] = true, ["Visual.BodyTrailNeon"] = true,
     ["Visual.BodyTrailColor"] = true,
     ["Visual.BodyTrailTransparency"] = true, ["Visual.BodyTrailWidth"] = true,
@@ -10164,6 +10149,7 @@ function HUB.Fn.MaterialCloneDestroy()
     if state.Highlight then pcall(function() state.Highlight:Destroy() end); state.Highlight = nil end
     if state.Clone then pcall(function() state.Clone:Destroy() end); state.Clone = nil end
     state.Character = nil
+    state.PartPairs = {}
     state.RetryAt = 0
 end
 
@@ -10180,6 +10166,9 @@ function HUB.Fn.MaterialCloneApply()
             obj.Material = material
             obj.Transparency = obj.Name == "HumanoidRootPart" and 1 or transparency
             obj.LocalTransparencyModifier = 0
+            pcall(function() if obj:IsA("MeshPart") then obj.TextureID = "" end end)
+        elseif obj:IsA("SpecialMesh") then
+            obj.TextureId = ""
         elseif obj:IsA("Decal") or obj:IsA("Texture") then
             obj.Transparency = 1
         elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") then
@@ -10215,28 +10204,51 @@ function HUB.Fn.MaterialCloneBuild(char)
     char.Archivable = oldArchivable
     if not ok or not clone then state.RetryAt = tick() + 1; return false end
     clone.Name = "MM2MaterialClone_Client"
+
+    -- The cloned hierarchy is index-identical before owned descendants are
+    -- stripped. Pair every body/accessory part once so the shadow can chase the
+    -- real pose, not merely move a rigid frozen model behind the root.
+    local sourceDesc, cloneDesc = char:GetDescendants(), clone:GetDescendants()
+    state.PartPairs = {}
+    for i, sourceObj in ipairs(sourceDesc) do
+        local cloneObj = cloneDesc[i]
+        if sourceObj:IsA("BasePart") and cloneObj and cloneObj:IsA("BasePart")
+            and sourceObj.Name == cloneObj.Name then
+            state.PartPairs[#state.PartPairs + 1] = { Source = sourceObj, Clone = cloneObj }
+        end
+    end
+
     for _, obj in ipairs(clone:GetDescendants()) do
-        if obj:IsA("Script") or obj:IsA("LocalScript") or obj:IsA("ModuleScript") or obj:IsA("Tool") or obj:IsA("Sound") then
+        if obj:IsA("Script") or obj:IsA("LocalScript") or obj:IsA("ModuleScript") or obj:IsA("Tool") or obj:IsA("Sound")
+            or obj:IsA("Shirt") or obj:IsA("Pants") or obj:IsA("ShirtGraphic") or obj:IsA("SurfaceAppearance")
+            or obj:IsA("JointInstance") or obj:IsA("WeldConstraint") then
             obj:Destroy()
         elseif obj:IsA("BasePart") then
-            obj.Anchored = true
-            obj.CanCollide = false
-            obj.CanTouch = false
-            obj.CanQuery = false
-            obj.Massless = true
+            obj.Anchored = true; obj.CanCollide = false; obj.CanTouch = false; obj.CanQuery = false
+            obj.CastShadow = false; obj.Massless = true; obj.AssemblyLinearVelocity = Vector3.zero
+            obj.AssemblyAngularVelocity = Vector3.zero
+            pcall(function() if obj:IsA("MeshPart") then obj.TextureID = "" end end)
+        elseif obj:IsA("SpecialMesh") then
+            obj.TextureId = ""
         elseif obj:IsA("Humanoid") then
             obj.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
             obj.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
-            obj.NameDisplayDistance = 0
-            obj.AutoRotate = false
+            obj.NameDisplayDistance = 0; obj.AutoRotate = false
         end
     end
     clone.Parent = Workspace
     state.Character = char
     state.Clone = clone
-    state.RootOffset = root.CFrame:ToObjectSpace(clone:GetPivot())
+    -- The shadow starts exactly inside the player. Every RenderStepped update
+    -- then lerps each paired part toward its live counterpart, naturally
+    -- trailing both movement and the current R6/R15 animation pose.
+    for _, pair in ipairs(state.PartPairs) do
+        if pair.Source and pair.Source.Parent and pair.Clone and pair.Clone.Parent then
+            pair.Clone.CFrame = pair.Source.CFrame
+        end
+    end
     HUB.Fn.MaterialCloneApply()
-    state.FollowConn = RunService.RenderStepped:Connect(function()
+    state.FollowConn = RunService.RenderStepped:Connect(function(dt)
         if not (_mm2_alive and state.Enabled and state.Clone == clone and clone.Parent and state.Character == LocalPlayer.Character) then
             if state.Enabled then task.defer(HUB.Fn.MaterialCloneSync) else HUB.Fn.MaterialCloneDestroy() end
             return
@@ -10244,8 +10256,20 @@ function HUB.Fn.MaterialCloneBuild(char)
         local liveRoot = state.Character and state.Character:FindFirstChild("HumanoidRootPart")
         local liveHum = state.Character and state.Character:FindFirstChildWhichIsA("Humanoid")
         if not (liveRoot and liveHum and liveHum.Health > 0) then task.defer(HUB.Fn.MaterialCloneSync); return end
-        local target = liveRoot.CFrame * CFrame.new(tonumber(state.SideOffset) or 4.5, 0, tonumber(state.BackOffset) or 1.5) * state.RootOffset
-        pcall(function() clone:PivotTo(target) end)
+        local cloneRoot = clone:FindFirstChild("HumanoidRootPart")
+        local snapDistance = math.clamp(tonumber(state.SnapDistance) or 45, 15, 150)
+        local snap = not cloneRoot or (cloneRoot.Position - liveRoot.Position).Magnitude > snapDistance
+        local speed = math.clamp(tonumber(state.FollowSpeed) or 6.5, 1.5, 18)
+        local alpha = snap and 1 or (1 - math.exp(-speed * math.clamp(tonumber(dt) or 0, 0, 0.1)))
+        for i = #state.PartPairs, 1, -1 do
+            local pair = state.PartPairs[i]
+            local sourcePart, clonePart = pair.Source, pair.Clone
+            if sourcePart and sourcePart.Parent and clonePart and clonePart.Parent then
+                clonePart.CFrame = clonePart.CFrame:Lerp(sourcePart.CFrame, alpha)
+            else
+                table.remove(state.PartPairs, i)
+            end
+        end
     end)
     return true
 end
@@ -12057,7 +12081,7 @@ function HUB.Fn.ParticleRespawn(entry, initial)
     local half = state.BoundsHalf or Vector3.new(100, 18, 100)
     entry.Age = initial and math.random() * life or 0
     entry.Life = life * (0.72 + math.random() * 0.56)
-    entry.BaseTransparency = math.clamp(tonumber(state.Transparency) or 0.12, 0, 0.9)
+    entry.BaseTransparency = math.clamp(tonumber(state.Transparency) or 0.22, 0, 0.9)
     entry.Scale = 0.58 + math.random() * 0.82
     entry.SwayPhase = math.random() * math.pi * 2
     entry.SwaySpeed = 0.65 + math.random() * 1.15
@@ -12083,8 +12107,8 @@ end
 
 function HUB.Fn.ParticlesApply()
     local state = HUB.Vis.Particles
-    local trans = math.clamp(tonumber(state.Transparency) or 0.12, 0, 0.9)
-    local size = math.clamp(tonumber(state.Size) or 0.65, 0.2, 2)
+    local trans = math.clamp(tonumber(state.Transparency) or 0.22, 0, 0.9)
+    local size = math.clamp(tonumber(state.Size) or 0.28, 0.08, 1.2)
     for i = #state.Parts, 1, -1 do
         local entry = state.Parts[i]
         local part = entry and entry.Part
@@ -12140,9 +12164,9 @@ function HUB.Fn.ParticlesBuild(char)
     state.Character = char
     state.Parts = {}
     HUB.Fn.ParticlesRefreshBounds()
-    local count = math.clamp(math.floor((tonumber(state.Count) or 18) + 0.5), 5, 60)
-    local size = math.clamp(tonumber(state.Size) or 0.65, 0.2, 2)
-    local shape = tostring(state.Shape or "Snowflake")
+    local count = math.clamp(math.floor((tonumber(state.Count) or 26) + 0.5), 5, 60)
+    local size = math.clamp(tonumber(state.Size) or 0.28, 0.08, 1.2)
+    local shape = "Circle"
     for i = 1, count do
         local part = Instance.new("Part")
         part.Name = "WorldParticle_" .. shape
@@ -12219,7 +12243,7 @@ function HUB.Fn.ParticlesEnsure(char)
         or (state.BoundsKey and (not state.BoundsKey.Parent or not currentMap))
     if currentMap ~= GameMap then GameMap = currentMap end
     local invalid = not state.Folder or state.Folder.Parent ~= Workspace or state.Character ~= char
-        or #state.Parts ~= math.clamp(math.floor((tonumber(state.Count) or 18) + 0.5), 5, 60)
+        or #state.Parts ~= math.clamp(math.floor((tonumber(state.Count) or 26) + 0.5), 5, 60)
     if boundsChanged then
         HUB.Fn.ParticlesRefreshBounds()
         -- Redistribute immediately when the active map appears or changes;
@@ -12261,7 +12285,7 @@ function HUB.Fn.ParticlesStep(dt)
                 local fadeOut = math.clamp((1 - progress) / 0.24, 0, 1)
                 fadeOut = fadeOut * fadeOut * (3 - 2 * fadeOut)
                 local fade = math.min(fadeIn, fadeOut)
-                local visibleTrans = 1 - (1 - (entry.BaseTransparency or 0.12)) * fade
+                local visibleTrans = 1 - (1 - (entry.BaseTransparency or 0.22)) * fade
                 part.Transparency = entry.Glyph and 1 or visibleTrans
                 local color = state.Rainbow and Color3.fromHSV((state.Hue + i / count) % 1, 0.82, 1) or state.Color
                 local displayColor = state.Neon and color:Lerp(Color3.new(1, 1, 1), 0.16) or color
@@ -12426,7 +12450,7 @@ function HUB.Fn.AngelWingsApply()
     local state = HUB.Vis.Wings
     local color = state.Rainbow and Color3.fromHSV(state.Hue % 1, 0.7, 1) or state.Color
     local accent = state.Rainbow and Color3.fromHSV((state.Hue + 0.08) % 1, 0.42, 1) or state.Accent
-    local trans = math.clamp(tonumber(state.Transparency) or 0.12, 0, 0.8)
+    local trans = math.clamp(tonumber(state.Transparency) or 0.22, 0, 0.8)
     for i = #state.Parts, 1, -1 do
         local p = state.Parts[i]
         if p and p.Parent then
@@ -13124,8 +13148,11 @@ end
 
 function HUB.Fn.SkyUrls()
     local out, missing = {}, {}
+    local source = HUB.Vis.SkyPreset == "Manual" and HUB.Vis.SkyIds
+        or HUB.Vis.SkyPresets[HUB.Vis.SkyPreset]
+        or HUB.Vis.SkyPresets["Dark Night"]
     for _, key in ipairs({ "Bk", "Dn", "Ft", "Lf", "Rt", "Up" }) do
-        local url = HUB.Fn.AssetUrl(HUB.Vis.SkyIds[key])
+        local url = HUB.Fn.AssetUrl(source[key])
         if url then out[key] = url else missing[#missing + 1] = key end
     end
     if #missing > 0 then return nil, "Missing/invalid faces: " .. table.concat(missing, ", ") end
@@ -13742,7 +13769,7 @@ pcall(function()
     if type(SaveManager.SetIgnoreIndexes) == "function" then
         SaveManager:SetIgnoreIndexes({
             "SilentAimToggle", "SilentAimWallsToggle", "AutoGrabGunToggle",
-            "SkyToggle", "SkyBkInput", "SkyDnInput", "SkyFtInput", "SkyLfInput", "SkyRtInput", "SkyUpInput",
+            "SkyToggle", "SkyPresetDropdown", "SkyBkInput", "SkyDnInput", "SkyFtInput", "SkyLfInput", "SkyRtInput", "SkyUpInput",
             "CursorToggle", "CursorIdInput", "TimeModeDropdown",
             "CustomFogToggle", "CustomFogColorPicker", "CustomFogTransparencySlider",
             "SelfOutlineToggle", "SelfOutlineNeonToggle", "SelfOutlineColorPicker", "SelfOutlineTransparencySlider",
@@ -13757,9 +13784,9 @@ pcall(function()
             "ChinaHatHeightSlider", "ChinaHatRainbowToggle",
             "JumpCircleToggle", "JumpCircleNeonToggle", "JumpCircleColorPicker", "JumpCircleTransparencySlider",
             "JumpCircleRadiusSlider", "JumpCircleThicknessSlider", "JumpCircleLifetimeSlider", "JumpCircleRainbowToggle",
-            "CustomParticlesToggle", "CustomParticlesNeonToggle", "CustomParticlesColorPicker", "CustomParticlesTransparencySlider",
-            "CustomParticlesShapeDropdown", "CustomParticlesCountSlider", "CustomParticlesSizeSlider", "CustomParticlesRadiusSlider",
-            "CustomParticlesSpeedSlider", "CustomParticlesLifetimeSlider", "CustomParticlesTrailToggle", "CustomParticlesTrailLifetimeSlider", "CustomParticlesRainbowToggle",
+            "CustomParticlesToggle", "CustomParticlesColorPicker", "CustomParticlesTransparencySlider",
+            "CustomParticlesCountSlider", "CustomParticlesSizeSlider", "CustomParticlesRadiusSlider",
+            "CustomParticlesSpeedSlider", "CustomParticlesLifetimeSlider",
             "BodyTrailToggle", "BodyTrailNeonToggle", "BodyTrailColorPicker", "BodyTrailTransparencySlider",
             "BodyTrailWidthSlider", "BodyTrailLifetimeSlider", "BodyTrailEmissionSlider", "BodyTrailRainbowToggle",
             "AngelWingsToggle", "AngelWingsColorPicker", "AngelWingsTransparencySlider", "AngelWingsScaleSlider",
@@ -13792,7 +13819,7 @@ end)
 -- скрываем options новых визуалов, пока его фоновые загрузчики не закончатся.
 pcall(function()
     local ids = {
-        "SkyToggle", "SkyBkInput", "SkyDnInput", "SkyFtInput", "SkyLfInput", "SkyRtInput", "SkyUpInput",
+        "SkyToggle", "SkyPresetDropdown", "SkyBkInput", "SkyDnInput", "SkyFtInput", "SkyLfInput", "SkyRtInput", "SkyUpInput",
         "CursorToggle", "CursorIdInput", "TimeModeDropdown",
         "CustomFogToggle", "CustomFogColorPicker", "CustomFogTransparencySlider",
         "SelfOutlineToggle", "SelfOutlineNeonToggle", "SelfOutlineColorPicker", "SelfOutlineTransparencySlider",
@@ -13807,9 +13834,9 @@ pcall(function()
         "ChinaHatHeightSlider", "ChinaHatRainbowToggle",
         "JumpCircleToggle", "JumpCircleNeonToggle", "JumpCircleColorPicker", "JumpCircleTransparencySlider",
         "JumpCircleRadiusSlider", "JumpCircleThicknessSlider", "JumpCircleLifetimeSlider", "JumpCircleRainbowToggle",
-        "CustomParticlesToggle", "CustomParticlesNeonToggle", "CustomParticlesColorPicker", "CustomParticlesTransparencySlider",
-        "CustomParticlesShapeDropdown", "CustomParticlesCountSlider", "CustomParticlesSizeSlider", "CustomParticlesRadiusSlider",
-        "CustomParticlesSpeedSlider", "CustomParticlesLifetimeSlider", "CustomParticlesTrailToggle", "CustomParticlesTrailLifetimeSlider", "CustomParticlesRainbowToggle",
+        "CustomParticlesToggle", "CustomParticlesColorPicker", "CustomParticlesTransparencySlider",
+        "CustomParticlesCountSlider", "CustomParticlesSizeSlider", "CustomParticlesRadiusSlider",
+        "CustomParticlesSpeedSlider", "CustomParticlesLifetimeSlider",
         "BodyTrailToggle", "BodyTrailNeonToggle", "BodyTrailColorPicker", "BodyTrailTransparencySlider",
         "BodyTrailWidthSlider", "BodyTrailLifetimeSlider", "BodyTrailEmissionSlider", "BodyTrailRainbowToggle",
         "AngelWingsToggle", "AngelWingsColorPicker", "AngelWingsTransparencySlider", "AngelWingsScaleSlider",
